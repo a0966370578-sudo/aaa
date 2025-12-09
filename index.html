@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sudoku Pro (Pink Edition)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; user-select: none; -webkit-user-select: none; }
+        .cell-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+        /* Disable tap zoom on mobile */
+        button { touch-action: manipulation; }
+    </style>
+</head>
+<body class="min-h-screen bg-pink-50 text-pink-900 flex flex-col items-center py-8">
+
+    <!-- Header -->
+    <div class="w-full max-w-md px-4 mb-4 flex justify-between items-center">
+        <h1 class="text-3xl font-extrabold text-pink-900 tracking-tight">Sudoku Pro</h1>
+        <div class="flex gap-4 text-sm font-medium text-pink-700">
+            <div class="flex items-center gap-1" id="mistake-container">
+                <i data-lucide="alert-circle" class="w-4 h-4 text-pink-400"></i>
+                <span id="mistake-count">錯誤: 0</span>
+            </div>
+            <div class="flex items-center gap-1 w-16 justify-end font-mono" id="timer">
+                0:00
+            </div>
+        </div>
+    </div>
+
+    <!-- Controls: Difficulty & Reset -->
+    <div class="w-full max-w-md px-4 mb-4 flex justify-between items-center">
+        <div class="flex bg-pink-200 rounded-lg p-1" id="diff-buttons">
+            <!-- Buttons injected by JS -->
+        </div>
+        <button onclick="game.startNewGame()" class="p-2 bg-pink-200 text-pink-600 rounded-full hover:bg-pink-300 transition-colors">
+            <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+        </button>
+    </div>
+
+    <!-- Board Container -->
+    <div class="relative w-full max-w-md px-4 select-none">
+        <div id="sudoku-board" class="aspect-square w-full bg-pink-900 border-2 border-pink-900 grid grid-cols-9 grid-rows-9 shadow-2xl rounded-sm overflow-hidden cursor-pointer">
+            <!-- Cells injected by JS -->
+        </div>
+
+        <!-- Win Overlay -->
+        <div id="win-overlay" class="hidden absolute inset-0 bg-pink-900/90 backdrop-blur-sm flex-col items-center justify-center text-white rounded-sm z-20 m-4">
+            <i data-lucide="trophy" class="w-16 h-16 text-yellow-400 mb-4 animate-bounce"></i>
+            <h2 class="text-4xl font-bold mb-2">Excellent!</h2>
+            <p class="mb-8 text-pink-200" id="win-info">難度: Easy • 時間: 0:00</p>
+            <button onclick="game.startNewGame()" class="flex items-center gap-2 bg-white text-pink-900 px-8 py-3 rounded-full font-bold hover:scale-105 transition-transform shadow-lg">
+                <i data-lucide="play" class="w-5 h-5 fill-current"></i> 再玩一次
+            </button>
+        </div>
+    </div>
+
+    <!-- Input Controls -->
+    <div class="w-full max-w-md px-4 mt-6">
+        <!-- Note Mode Toggle -->
+        <div class="flex justify-end mb-2">
+            <button id="btn-note-mode" onclick="game.toggleNoteMode()" class="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold transition-all bg-pink-200 text-pink-600 hover:bg-pink-300">
+                <i data-lucide="pencil" class="w-4 h-4"></i> 
+                <span id="note-text">筆記模式 OFF</span>
+            </button>
+        </div>
+
+        <!-- Numpad -->
+        <div class="grid grid-cols-5 gap-2" id="numpad-1-5">
+            <!-- 1-5 -->
+        </div>
+        <div class="grid grid-cols-5 gap-2 mt-2" id="numpad-6-9">
+            <!-- 6-9 + Eraser -->
+        </div>
+    </div>
+
+    <div class="mt-6 text-pink-400 text-xs font-mono text-center">
+        快捷鍵: 數字鍵輸入 • N 切換筆記 • 方向鍵移動
+    </div>
+
+    <!-- Logic Script -->
+    <script>
+        // --- Sudoku Logic (Same as React version) ---
+        const BLANK = 0;
+
+        const isValid = (board, row, col, num) => {
+            for (let x = 0; x < 9; x++) {
+                if (board[row][x] === num && x !== col) return false;
+                if (board[x][col] === num && x !== row) return false;
+            }
+            const startRow = Math.floor(row / 3) * 3;
+            const startCol = Math.floor(col / 3) * 3;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    if (board[startRow + i][startCol + j] === num && (startRow + i !== row || startCol + j !== col)) return false;
+                }
+            }
+            return true;
+        };
+
+        const solveSudoku = (board) => {
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (board[row][col] === BLANK) {
+                        const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+                        nums.sort(() => Math.random() - 0.5);
+                        for (let num of nums) {
+                            if (isValid(board, row, col, num)) {
+                                board[row][col] = num;
+                                if (solveSudoku(board)) return true;
+                                board[row][col] = BLANK;
+                            }
+                        }
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+
+        const generateGame = (difficulty) => {
+            const solvedBoard = Array.from({ length: 9 }, () => Array(9).fill(BLANK));
+            solveSudoku(solvedBoard);
+            const initialBoard = JSON.parse(JSON.stringify(solvedBoard));
+            
+            let attempts = difficulty === 'Easy' ? 30 : difficulty === 'Medium' ? 45 : 56;
+            while (attempts > 0) {
+                let row = Math.floor(Math.random() * 9);
+                let col = Math.floor(Math.random() * 9);
+                while (initialBoard[row][col] === BLANK) {
+                    row = Math.floor(Math.random() * 9);
+                    col = Math.floor(Math.random() * 9);
+                }
+                initialBoard[row][col] = BLANK;
+                attempts--;
+            }
+            return { initialBoard, solvedBoard };
+        };
+
+        // --- Game Class ---
+        class SudokuGame {
+            constructor() {
+                this.initialBoard = [];
+                this.board = [];
+                this.solvedBoard = [];
+                this.notes = []; // 9x9 array of Sets
+                this.selectedCell = null; // [r, c]
+                this.mistakes = 0;
+                this.timer = 0;
+                this.timerInterval = null;
+                this.gameOver = false;
+                this.gameWon = false;
+                this.difficulty = 'Easy';
+                this.isNoteMode = false;
+
+                // Call initUI first, then start the game
+                this.initUI();
+                this.startNewGame();
+                this.setupInputs();
+            }
+
+            initUI() {
+                // Render Numpad
+                const pad1 = document.getElementById('numpad-1-5');
+                const pad2 = document.getElementById('numpad-6-9');
+                const btnClass = "h-12 sm:h-14 rounded-lg bg-white border-b-4 border-pink-200 active:border-b-0 active:translate-y-[4px] text-2xl font-bold text-pink-600 transition-all hover:bg-pink-50 w-full";
+                
+                if (pad1) {
+                    for(let i=1; i<=5; i++) {
+                        pad1.innerHTML += `<button onclick="game.handleInput(${i})" class="${btnClass}">${i}</button>`;
+                    }
+                }
+                if (pad2) {
+                    for(let i=6; i<=9; i++) {
+                        pad2.innerHTML += `<button onclick="game.handleInput(${i})" class="${btnClass}">${i}</button>`;
+                    }
+                    pad2.innerHTML += `
+                        <button onclick="game.handleErase()" class="h-12 sm:h-14 rounded-lg bg-pink-100 border-b-4 border-pink-300 active:border-b-0 active:translate-y-[4px] text-pink-500 flex items-center justify-center hover:bg-pink-200 transition-all w-full">
+                            <i data-lucide="eraser" class="w-6 h-6"></i>
+                        </button>`;
+                }
+            }
+
+            startNewGame(diff) {
+                if (diff) this.difficulty = diff;
+                const { initialBoard, solvedBoard } = generateGame(this.difficulty);
+                
+                this.initialBoard = JSON.parse(JSON.stringify(initialBoard));
+                this.board = JSON.parse(JSON.stringify(initialBoard));
+                this.solvedBoard = solvedBoard;
+                
+                // Init notes
+                this.notes = Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
+                
+                this.mistakes = 0;
+                this.timer = 0;
+                this.gameOver = false;
+                this.gameWon = false;
+                this.selectedCell = null;
+                this.isNoteMode = false;
+                
+                // Clear existing interval safely
+                if (this.timerInterval) {
+                    clearInterval(this.timerInterval);
+                }
+                
+                this.timerInterval = setInterval(() => {
+                    if (!this.gameWon && !this.gameOver) {
+                        this.timer++;
+                        this.updateHeader();
+                    }
+                }, 1000);
+
+                const winOverlay = document.getElementById('win-overlay');
+                if (winOverlay) {
+                    winOverlay.classList.add('hidden');
+                    winOverlay.classList.remove('flex');
+                }
+                
+                this.renderAll();
+            }
+
+            formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs.toString().padStart(2, '0')}`;
+            }
+
+            // FIXED: Added null checks for robustness in a timed function
+            updateHeader() {
+                const timerEl = document.getElementById('timer');
+                if (timerEl) timerEl.innerText = this.formatTime(this.timer);
+                
+                const mContainer = document.getElementById('mistake-container');
+                const mCount = document.getElementById('mistake-count');
+                
+                if (mContainer && mCount) {
+                    mCount.innerText = `錯誤: ${this.mistakes}`;
+                    // Find the icon element, which could be the <i> tag or the replacement <svg>
+                    const iconEl = mContainer.querySelector('[data-lucide], svg');
+                    
+                    if (iconEl) {
+                        const classList = iconEl.classList;
+                        if (this.mistakes > 2) {
+                            classList.remove('text-pink-400'); // Safe removal
+                            classList.add('text-red-500'); // Add new color
+                            mCount.classList.add('text-red-500');
+                        } else {
+                            classList.remove('text-red-500'); // Safe removal
+                            classList.add('text-pink-400'); // Add default color
+                            mCount.classList.remove('text-red-500');
+                        }
+                    }
+                }
+            }
+
+            renderDiffButtons() {
+                const container = document.getElementById('diff-buttons');
+                if (!container) return; // Null check
+                
+                const diffs = ['Easy', 'Medium', 'Hard'];
+                const labels = { 'Easy': '簡單', 'Medium': '中等', 'Hard': '困難' };
+                
+                let html = '';
+                diffs.forEach(d => {
+                    const active = this.difficulty === d;
+                    const cls = active 
+                        ? 'bg-white shadow-sm text-pink-600' 
+                        : 'text-pink-400 hover:text-pink-600';
+                    html += `<button onclick="game.startNewGame('${d}')" class="px-3 py-1 rounded-md text-xs sm:text-sm font-bold transition-all ${cls}">${labels[d]}</button>`;
+                });
+                container.innerHTML = html;
+                lucide.createIcons(); // Re-render icons after adding buttons
+            }
+
+            renderNoteBtn() {
+                const btn = document.getElementById('btn-note-mode');
+                const txt = document.getElementById('note-text');
+                if (!btn || !txt) return; // Null check
+
+                if (this.isNoteMode) {
+                    btn.className = "flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold transition-all bg-pink-900 text-white shadow-md";
+                    txt.innerText = "筆記模式 ON";
+                } else {
+                    btn.className = "flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold transition-all bg-pink-200 text-pink-600 hover:bg-pink-300";
+                    txt.innerText = "筆記模式 OFF";
+                }
+            }
+
+            renderBoard() {
+                const boardEl = document.getElementById('sudoku-board');
+                if (!boardEl) return; // Null check
+                
+                boardEl.innerHTML = '';
+
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        const cellDiv = document.createElement('div');
+                        
+                        // Base styles
+                        let cls = "relative w-full h-full flex items-center justify-center text-lg sm:text-2xl cursor-pointer select-none transition-colors duration-75 ";
+                        
+                        // Borders
+                        const borderRight = (c + 1) % 3 === 0 && c !== 8 ? "border-r-2 border-pink-900 " : "border-r border-pink-200 ";
+                        const borderBottom = (r + 1) % 3 === 0 && r !== 8 ? "border-b-2 border-pink-900 " : "border-b border-pink-200 ";
+                        cls += borderRight + borderBottom;
+
+                        const val = this.board[r][c];
+                        const isInitial = this.initialBoard[r][c] !== BLANK;
+                        const isSelected = this.selectedCell && this.selectedCell[0] === r && this.selectedCell[1] === c;
+
+                        // Highlight Logic
+                        let isRelated = false;
+                        let isSameNumber = false;
+
+                        if (this.selectedCell) {
+                            const [sr, sc] = this.selectedCell;
+                            const sVal = this.board[sr][sc];
+                            
+                            if (r === sr || c === sc) isRelated = true;
+                            const startRow = Math.floor(sr / 3) * 3;
+                            const startCol = Math.floor(sc / 3) * 3;
+                            if (r >= startRow && r < startRow + 3 && c >= startCol && c < startCol + 3) isRelated = true;
+                            
+                            if (val !== BLANK && sVal === val) isSameNumber = true;
+                        }
+
+                        if (isSelected) cls += "bg-pink-500 text-white ";
+                        else if (isSameNumber) cls += "bg-pink-200 text-pink-900 ";
+                        else if (isRelated) cls += "bg-pink-100 ";
+                        else cls += "bg-white ";
+
+                        if (!isSelected) {
+                            if (isInitial) cls += "text-pink-900 font-bold ";
+                            else cls += "text-pink-600 font-semibold ";
+                        }
+
+                        cellDiv.className = cls;
+                        cellDiv.onclick = () => {
+                            this.selectedCell = [r, c];
+                            this.renderBoard();
+                        };
+
+                        // Content
+                        if (val !== BLANK) {
+                            cellDiv.innerText = val;
+                        } else {
+                            // Render Notes
+                            const cellNotes = this.notes[r][c];
+                            if (cellNotes.size > 0) {
+                                const noteGrid = document.createElement('div');
+                                noteGrid.className = "grid grid-cols-3 grid-rows-3 w-full h-full pointer-events-none p-[2px]";
+                                for (let n = 1; n <= 9; n++) {
+                                    const nDiv = document.createElement('div');
+                                    nDiv.className = "flex items-center justify-center text-[8px] sm:text-[10px] leading-none text-pink-400";
+                                    nDiv.innerText = cellNotes.has(n) ? n : '';
+                                    noteGrid.appendChild(nDiv);
+                                }
+                                cellDiv.appendChild(noteGrid);
+                            }
+                        }
+
+                        boardEl.appendChild(cellDiv);
+                    }
+                }
+            }
+
+            renderAll() {
+                this.updateHeader();
+                this.renderDiffButtons();
+                this.renderNoteBtn();
+                this.renderBoard();
+                lucide.createIcons(); // Refresh icons
+            }
+
+            toggleNoteMode() {
+                this.isNoteMode = !this.isNoteMode;
+                this.renderNoteBtn();
+            }
+
+            handleInput(num) {
+                if (this.gameOver || this.gameWon || !this.selectedCell) return;
+                const [r, c] = this.selectedCell;
+                if (this.initialBoard[r][c] !== BLANK) return;
+
+                if (this.isNoteMode) {
+                    if (this.notes[r][c].has(num)) {
+                        this.notes[r][c].delete(num);
+                    } else {
+                        this.notes[r][c].add(num);
+                    }
+                } else {
+                    if (num === this.solvedBoard[r][c]) {
+                        this.board[r][c] = num;
+                        
+                        // Smart Cleanup
+                        // Row & Col
+                        for(let k=0; k<9; k++) {
+                            if (this.notes[r][k].has(num)) this.notes[r][k].delete(num);
+                            if (this.notes[k][c].has(num)) this.notes[k][c].delete(num);
+                        }
+                        // Box
+                        const startRow = Math.floor(r / 3) * 3;
+                        const startCol = Math.floor(c / 3) * 3;
+                        for (let i = 0; i < 3; i++) {
+                            for (let j = 0; j < 3; j++) {
+                                if (this.notes[startRow + i][startCol + j].has(num)) {
+                                    this.notes[startRow + i][startCol + j].delete(num);
+                                }
+                            }
+                        }
+
+                        // Check Win
+                        let isFull = true;
+                        for(let i=0; i<9; i++) {
+                            for(let j=0; j<9; j++) {
+                                if (this.board[i][j] === BLANK) isFull = false;
+                            }
+                        }
+                        if (isFull) {
+                            this.gameWon = true;
+                            this.showWinScreen();
+                        }
+
+                    } else {
+                        this.mistakes++;
+                        this.updateHeader();
+                    }
+                }
+                this.renderBoard();
+            }
+
+            handleErase() {
+                if (this.gameOver || this.gameWon || !this.selectedCell) return;
+                const [r, c] = this.selectedCell;
+                if (this.initialBoard[r][c] !== BLANK) return;
+
+                this.board[r][c] = BLANK;
+                this.notes[r][c].clear();
+                this.renderBoard();
+            }
+
+            showWinScreen() {
+                const overlay = document.getElementById('win-overlay');
+                const winInfo = document.getElementById('win-info');
+                
+                if (overlay && winInfo) {
+                    winInfo.innerText = `難度: ${this.difficulty} • 時間: ${this.formatTime(this.timer)}`;
+                    overlay.classList.remove('hidden');
+                    overlay.classList.add('flex');
+                    lucide.createIcons();
+                }
+            }
+
+            setupInputs() {
+                document.addEventListener('keydown', (e) => {
+                    if (this.gameOver || this.gameWon) return;
+                    const key = e.key;
+                    if (key >= '1' && key <= '9') this.handleInput(parseInt(key));
+                    else if (key === 'Backspace' || key === 'Delete') this.handleErase();
+                    else if (key.toLowerCase() === 'n') this.toggleNoteMode();
+                    else if (this.selectedCell) {
+                        const [r, c] = this.selectedCell;
+                        if (key === 'ArrowUp') this.selectedCell = [Math.max(0, r - 1), c];
+                        else if (key === 'ArrowDown') this.selectedCell = [Math.min(8, r + 1), c];
+                        else if (key === 'ArrowLeft') this.selectedCell = [r, Math.max(0, c - 1)];
+                        else if (key === 'ArrowRight') this.selectedCell = [r, Math.min(8, c + 1)];
+                        this.renderBoard();
+                    }
+                });
+            }
+        }
+
+        // Start Game
+        const game = new SudokuGame();
+        lucide.createIcons();
+    </script>
+</body>
+</html>
